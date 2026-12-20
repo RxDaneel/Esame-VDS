@@ -6,8 +6,8 @@
 const MATERIA_ORDER = ["1","2","3","4","5","6","7","8","9"];
 
 // Versione dell'app. BUILD va aggiornato ad ogni pubblicazione, insieme a version.json
-const APP_VERSION = '2.1';
-const BUILD = '20261220160310';
+const APP_VERSION = '2.2';
+const BUILD = '20261220161039';
 function buildLabel(b){
   return b.slice(6,8) + '/' + b.slice(4,6) + '/' + b.slice(0,4) + ' ' + b.slice(8,10) + ':' + b.slice(10,12);
 }
@@ -390,6 +390,7 @@ function renderQuizScreen(){
   });
 
   const dotmap = el.querySelector('#dotmap');
+  if(total > 60) dotmap.classList.add('dense');     // con tante domande i puntini diventano più piccoli, così occupano poche righe
   state.questions.forEach((qq, i)=>{
     const ans = state.answers[i];
     let cls = 'dot';
@@ -413,7 +414,9 @@ function renderQuizScreen(){
   el.querySelector('#btnVerify').addEventListener('click', ()=>{
     if(state.mode === 'esame' && !state.isReview){
       const t = tally();
-      if(t.esatte + t.errate > 0) Stats.recordExam(state.specialtyKey, t.total, t.esatte, t.esatte >= t.total - Math.floor(t.total/10));
+      // la serie giornaliera conta solo con una simulazione completa: avviso se restano domande senza risposta
+      if(t.bianche > 0 && !confirm('Hai lasciato ' + t.bianche + (t.bianche === 1 ? ' domanda' : ' domande') + ' senza risposta: la simulazione non conterà per la serie. Verificare lo stesso?')) return;
+      if(t.esatte + t.errate > 0) Stats.recordExam(state.specialtyKey, t.total, t.esatte, t.esatte >= t.total - Math.floor(t.total/10), t.bianche);
     }
     state.verified = true;
     state.screen = 'results';
@@ -483,7 +486,7 @@ function renderResultsScreen(){
   `;
   $main.appendChild(el);
 
-  el.querySelector('#streakSlot').appendChild(StatsUI.resultNote());
+  el.querySelector('#streakSlot').appendChild(StatsUI.resultNote({ exam: showIdoneo, blanks: bianche }));
 
   const list = el.querySelector('#reviewList');
   state.questions.forEach((q,i)=>{

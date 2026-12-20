@@ -4,7 +4,6 @@
    ========================================================== */
 
 const STATS_KEY = 'vds_stats';
-const GOAL_OPTIONS = [5, 10, 20, 30];
 
 const Stats = (function(){
   /* ---- date (sempre in ora locale, giorno = 'AAAA-MM-GG') ---- */
@@ -16,15 +15,14 @@ const Stats = (function(){
 
   /* ---- archivio ----
      days : { 'AAAA-MM-GG': { a, ok, ra, rok } }   a/ok = risposte/esatte (quiz normali), ra/rok = ripasso errori
-     exams: [ { t, d, sp, n, ok, pass } ]           una per ogni simulazione d'esame verificata
+     exams: [ { t, d, sp, n, ok, pass, full } ]     una per ogni simulazione d'esame verificata (full = tutte le domande con risposta)
      mat  : { '1'..'9': { a, ok } }                 risposte per materia (quiz normali)           */
-  function empty(){ return { v: 1, goal: 10, days: {}, exams: [], mat: {} }; }
+  function empty(){ return { v: 1, days: {}, exams: [], mat: {} }; }
   const nn = v => (Number.isFinite(+v) && +v > 0) ? Math.floor(+v) : 0;
 
   function sanitize(o){
     if(!o || typeof o !== 'object' || (typeof o.days !== 'object' && !Array.isArray(o.exams))) throw new Error('File non valido');
     const r = empty();
-    if(GOAL_OPTIONS.includes(+o.goal)) r.goal = +o.goal;
     if(o.days && typeof o.days === 'object'){
       for(const [k, v] of Object.entries(o.days)){
         if(!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v || typeof v !== 'object') continue;
@@ -38,7 +36,8 @@ const Stats = (function(){
         const t = nn(e.t), n = nn(e.n);
         if(!t || !n) return;
         const d = /^\d{4}-\d{2}-\d{2}$/.test(e.d) ? e.d : dayKey(new Date(t));
-        r.exams.push({ t, d, sp: String(e.sp || '').slice(0, 40), n, ok: Math.min(nn(e.ok), n), pass: !!e.pass });
+        // full = simulazione completa (tutte le domande con risposta); i dati vecchi senza il campo valgono come complete
+        r.exams.push({ t, d, sp: String(e.sp || '').slice(0, 40), n, ok: Math.min(nn(e.ok), n), pass: !!e.pass, full: e.full === undefined ? true : !!e.full });
       });
       r.exams.sort((x, y) => x.t - y.t);
       r.exams = r.exams.slice(-500);
@@ -81,24 +80,25 @@ const Stats = (function(){
     }
     save();
   }
-  function recordExam(sp, n, ok, pass){
+  function recordExam(sp, n, ok, pass, blanks){
     const s = load();
-    s.exams.push({ t: Date.now(), d: dayKey(), sp: String(sp || ''), n, ok, pass: !!pass });
+    s.exams.push({ t: Date.now(), d: dayKey(), sp: String(sp || ''), n, ok, pass: !!pass, full: !blanks });
     s.exams = s.exams.slice(-500);
     save();
   }
 
-  /* ---- obiettivo, serie ---- */
+  /* ---- serie ----
+     Un giorno conta per la serie solo se hai completato almeno una simulazione d'esame
+     (tutte le domande con risposta, poi «Verifica risultati»). */
   const total = d => d ? (d.a + d.ra) : 0;
-  function goal(){ return load().goal; }
-  function setGoal(g){ if(GOAL_OPTIONS.includes(g)){ load().goal = g; save(); } }
-  function todayCount(){ return total(load().days[dayKey()]); }
+  function examsOn(key, fullOnly){ return load().exams.filter(e => e.d === key && (!fullOnly || e.full)); }
+  function todayExams(){ return examsOn(dayKey(), true).length; }
   function hasData(){ const s = load(); return Object.keys(s.days).length > 0 || s.exams.length > 0; }
 
   function streaks(){
-    const s = load(), g = s.goal;
+    const s = load();
     const act = new Set();
-    Object.keys(s.days).forEach(k=>{ if(total(s.days[k]) >= g) act.add(dayNum(k)); });
+    s.exams.forEach(e => { if(e.full) act.add(dayNum(e.d)); });
     const sorted = Array.from(act).sort((x, y) => x - y);
     let best = 0, run = 0, prev = null;
     sorted.forEach(n=>{
@@ -145,7 +145,7 @@ const Stats = (function(){
   /* ---- esportazione / importazione / azzeramento ---- */
   function exportObject(){
     const s = load();
-    return { app: 'esame-vds', v: 1, exported: new Date().toISOString(), goal: s.goal, days: s.days, exams: s.exams, mat: s.mat };
+    return { app: 'esame-vds', v: 1, exported: new Date().toISOString(), days: s.days, exams: s.exams, mat: s.mat };
   }
   // Unisce i dati del file a quelli presenti (per ogni giorno vale il valore più alto: importare due volte lo stesso file non duplica nulla)
   function importMerge(obj){
@@ -166,13 +166,12 @@ const Stats = (function(){
       const c = s.mat[k];
       if(!c) s.mat[k] = v; else { c.a = Math.max(c.a, v.a); c.ok = Math.min(Math.max(c.ok, v.ok), c.a); }
     }
-    if(GOAL_OPTIONS.includes(+obj.goal)) s.goal = +obj.goal;
     save();
     return { newDays, newExams };
   }
   function reset(){ cache = empty(); save(); }
 
-  return { dayKey, dayNum, keyFromNum, keyToDate, load, record, recordExam, goal, setGoal, todayCount, hasData,
+  return { dayKey, dayNum, keyFromNum, keyToDate, load, record, recordExam, examsOn, todayExams, hasData,
            streaks, trend, rolling, exportObject, importMerge, reset, total };
 })();
 
@@ -189,29 +188,24 @@ const StatsUI = (function(){
 
   function goStats(){ state.screen = 'stats'; render(); }
 
-  /* ---- messaggio sotto la serie (usato in home e nei risultati) ---- */
-  function streakInfo(){
-    const g = Stats.goal(), t = Stats.todayCount(), st = Stats.streaks();
-    const left = Math.max(0, g - t);
-    return { g, t, st, left, pct: Math.min(100, Math.round(t / g * 100)) };
-  }
+  const dayWord = n => n + ' ' + pl(n, 'giorno', 'giorni');
 
   /* ---- scheda nella home ---- */
   function homeCard(){
-    const { g, t, st, left, pct } = streakInfo();
+    const st = Stats.streaks();
     let title, sub;
     if(st.todayDone){
-      title = st.current + ' ' + pl(st.current, 'giorno', 'giorni') + ' di fila';
-      sub = 'Obiettivo di oggi raggiunto';
+      title = dayWord(st.current) + ' di fila';
+      sub = 'Simulazione d\'esame di oggi completata';
     }else if(st.current > 0){
-      title = st.current + ' ' + pl(st.current, 'giorno', 'giorni') + ' di fila';
-      sub = 'Oggi ' + t + '/' + g + ' · ancora ' + left + ' ' + pl(left, 'domanda', 'domande') + ' per non perdere la serie';
+      title = dayWord(st.current) + ' di fila';
+      sub = 'Completa una simulazione d\'esame oggi per non perdere la serie';
     }else if(Stats.hasData()){
       title = 'Riparti oggi';
-      sub = 'Oggi ' + t + '/' + g + ' · rispondi a ' + g + ' domande per iniziare una nuova serie';
+      sub = 'Completa una simulazione d\'esame per iniziare una nuova serie';
     }else{
       title = 'Inizia la tua serie';
-      sub = 'Rispondi a ' + g + ' domande al giorno e guarda i tuoi progressi';
+      sub = 'Una simulazione d\'esame completa al giorno: la serie e le statistiche partono da lì';
     }
     const b = document.createElement('button');
     b.className = 'streak-card' + (st.todayDone ? ' done' : '');
@@ -221,7 +215,6 @@ const StatsUI = (function(){
       <span class="streak-text">
         <b>${title}</b>
         <span>${sub}</span>
-        <span class="goal-bar"><i style="width:${pct}%"></i></span>
       </span>
       <span class="streak-go" aria-hidden="true">${SVG_CHEV}</span>
     `;
@@ -231,13 +224,22 @@ const StatsUI = (function(){
   }
 
   /* ---- riga nei risultati ---- */
-  function resultNote(){
-    const { g, t, st, left } = streakInfo();
+  // opts: { exam: è una simulazione d'esame, blanks: domande senza risposta }
+  function resultNote(opts){
+    const st = Stats.streaks();
     const d = document.createElement('div');
-    d.className = 'streak-note' + (st.todayDone ? ' done' : '');
-    const msg = st.todayDone
-      ? 'Obiettivo di oggi raggiunto (' + t + ' domande) · serie di ' + st.current + ' ' + pl(st.current, 'giorno', 'giorni')
-      : 'Oggi ' + t + '/' + g + ' domande · ancora ' + left + ' per ' + (st.current > 0 ? 'portare avanti la serie' : 'iniziare una serie');
+    let msg, done = false;
+    if(opts.exam && opts.blanks === 0){
+      msg = 'Simulazione completa · serie di ' + dayWord(st.current); done = true;
+    }else if(opts.exam){
+      msg = 'Simulazione incompleta (' + opts.blanks + ' senza risposta): non conta per la serie.';
+      done = st.todayDone;
+    }else if(st.todayDone){
+      msg = 'Serie di ' + dayWord(st.current) + ' · la simulazione di oggi è già completata'; done = true;
+    }else{
+      msg = 'Per la serie serve una simulazione d\'esame completa oggi.';
+    }
+    d.className = 'streak-note' + (done ? ' done' : '');
     d.innerHTML = `<span class="streak-flame sm">${SVG_FLAME}</span><span class="txt"></span><button class="link-btn" type="button">Statistiche</button>`;
     d.querySelector('.txt').textContent = msg;
     d.querySelector('button').addEventListener('click', goStats);
@@ -374,7 +376,7 @@ const StatsUI = (function(){
   /* ---- calendario ---- */
   let cal = null;   // { y, m (0-11), sel }
   function drawCalendar(box){
-    const s = Stats.load(), g = s.goal, todayKey = Stats.dayKey();
+    const s = Stats.load(), todayKey = Stats.dayKey();
     const t = new Date();
     const first = new Date(cal.y, cal.m, 1, 12);
     const nDays = new Date(cal.y, cal.m + 1, 0).getDate();
@@ -386,13 +388,14 @@ const StatsUI = (function(){
     for(let d = 1; d <= nDays; d++){
       const key = cal.y + '-' + String(cal.m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
       const tot = Stats.total(s.days[key]);
+      const full = Stats.examsOn(key, true).length;
       let cls = 'cal-day';
-      if(tot >= g){ cls += ' on'; activeCount++; }
-      else if(tot > 0) cls += ' part';
+      if(full){ cls += ' on'; activeCount++; }
+      else if(tot > 0 || Stats.examsOn(key).length) cls += ' part';
       if(key === todayKey) cls += ' today';
       if(key > todayKey) cls += ' future';
       if(key === cal.sel) cls += ' sel';
-      const label = fmtDay(key, { day: 'numeric', month: 'long' }) + ': ' + (tot ? tot + ' domande' : 'nessun quiz');
+      const label = fmtDay(key, { day: 'numeric', month: 'long' }) + ': ' + (full ? 'simulazione d\'esame completata' : (tot ? tot + ' domande' : 'nessun quiz'));
       cells += `<button type="button" class="${cls}" data-key="${key}" aria-label="${label}"${key > todayKey ? ' disabled' : ''}>${d}</button>`;
     }
     const monthName = first.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
@@ -400,7 +403,7 @@ const StatsUI = (function(){
       <div class="cal-head">
         <div>
           <div class="cal-title">${monthName}</div>
-          <div class="cal-sub">${activeCount} ${pl(activeCount, 'giorno', 'giorni')} con obiettivo raggiunto</div>
+          <div class="cal-sub">${activeCount} ${pl(activeCount, 'giorno', 'giorni')} con simulazione completa</div>
         </div>
         <div class="cal-nav">
           <button type="button" class="icon-btn" id="calPrev" aria-label="Mese precedente"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -413,17 +416,21 @@ const StatsUI = (function(){
       </div>
       <div class="cal-detail" id="calDetail" aria-live="polite"></div>
       <div class="cal-legend">
-        <span><i class="lg on"></i>obiettivo raggiunto (${g}+)</span>
-        <span><i class="lg part"></i>qualche domanda</span>
+        <span><i class="lg on"></i>simulazione d'esame completa</span>
+        <span><i class="lg part"></i>solo altri quiz</span>
       </div>`;
     const detail = box.querySelector('#calDetail');
     function showDetail(key){
       const d = s.days[key];
       const day = fmtDay(key, { weekday: 'long', day: 'numeric', month: 'long' });
-      if(!d || !Stats.total(d)){ detail.textContent = day + ': nessun quiz.'; return; }
+      const ex = Stats.examsOn(key);
+      if((!d || !Stats.total(d)) && !ex.length){ detail.textContent = day + ': nessun quiz.'; return; }
       const parts = [];
-      if(d.a) parts.push(d.a + ' ' + pl(d.a, 'domanda', 'domande') + ' · ' + Math.round(d.ok / d.a * 100) + '% corrette');
-      if(d.ra) parts.push(d.ra + ' ' + pl(d.ra, 'errore ripassato', 'errori ripassati'));
+      const full = ex.filter(e => e.full).length, partial = ex.length - full;
+      if(full) parts.push(full + ' ' + pl(full, 'simulazione completa', 'simulazioni complete'));
+      if(partial) parts.push(partial + ' ' + pl(partial, 'simulazione incompleta', 'simulazioni incomplete'));
+      if(d && d.a) parts.push(d.a + ' ' + pl(d.a, 'domanda', 'domande') + ' · ' + Math.round(d.ok / d.a * 100) + '% corrette');
+      if(d && d.ra) parts.push(d.ra + ' ' + pl(d.ra, 'errore ripassato', 'errori ripassati'));
       detail.textContent = day + ': ' + parts.join(' · ') + '.';
     }
     if(cal.sel && cal.sel.startsWith(cal.y + '-' + String(cal.m + 1).padStart(2, '0'))) showDetail(cal.sel);
@@ -473,9 +480,9 @@ const StatsUI = (function(){
 
   /* ---- schermata ---- */
   function renderScreen(){
-    const s = Stats.load(), g = s.goal;
+    const s = Stats.load();
     const st = Stats.streaks(), tr = Stats.trend();
-    const today = Stats.todayCount();
+    const todayN = Stats.todayExams();
     const t = new Date();
     if(!cal) cal = { y: t.getFullYear(), m: t.getMonth(), sel: Stats.dayKey() };
 
@@ -524,18 +531,15 @@ const StatsUI = (function(){
       <div class="stat-tiles">
         <div class="tile ${st.current > 0 ? 'hot' : ''}"><b>${st.current}</b><span>${pl(st.current, 'giorno', 'giorni')} di fila</span></div>
         <div class="tile"><b>${st.best}</b><span>record</span></div>
-        <div class="tile"><b>${st.activeDays}</b><span>giorni con obiettivo</span></div>
+        <div class="tile"><b>${st.activeDays}</b><span>giorni con simulazione</span></div>
       </div>
 
       <div class="stat-card">
-        <div class="goal-top"><span>Oggi</span><b>${today} / ${g} domande</b>${st.todayDone ? `<span class="goal-ok">${SVG_CHECK} fatto</span>` : ''}</div>
-        <div class="goal-bar big"><i style="width:${Math.min(100, Math.round(today / g * 100))}%"></i></div>
-        <div class="goal-pick">
-          <span>Obiettivo giornaliero</span>
-          <div class="seg" role="radiogroup" aria-label="Obiettivo giornaliero">
-            ${GOAL_OPTIONS.map(o => `<button type="button" role="radio" aria-checked="${o === g}" class="${o === g ? 'on' : ''}" data-goal="${o}">${o}</button>`).join('')}
-          </div>
-        </div>
+        <div class="goal-top"><span>Oggi</span><b>${todayN ? (todayN === 1 ? '1 simulazione completa' : todayN + ' simulazioni complete') : 'nessuna simulazione completa'}</b>${st.todayDone ? `<span class="goal-ok">${SVG_CHECK} fatto</span>` : ''}</div>
+        <p class="backup-text" style="margin:10px 0 0">${st.todayDone
+          ? 'La serie di oggi è al sicuro.'
+          : 'La serie avanza con una simulazione d\'esame completa al giorno: rispondi a tutte le domande e premi «Verifica risultati».'}</p>
+        ${st.todayDone ? '' : '<button type="button" class="btn btn-primary btn-block" id="btnGoExam" style="margin-top:14px">Vai alle simulazioni</button>'}
       </div>
 
       <div class="section-label">Andamento</div>
@@ -586,9 +590,8 @@ const StatsUI = (function(){
     el._redraw = drawCharts;
     drawCalendar(el.querySelector('#calBox'));
 
-    el.querySelectorAll('.seg button').forEach(b=>{
-      b.addEventListener('click', ()=>{ Stats.setGoal(+b.dataset.goal); render(); });
-    });
+    const goExam = el.querySelector('#btnGoExam');
+    if(goExam) goExam.addEventListener('click', goHome);
     el.querySelector('#btnExport').addEventListener('click', () => exportStats(msg));
     const file = el.querySelector('#fileImport');
     el.querySelector('#btnImport').addEventListener('click', () => file.click());
