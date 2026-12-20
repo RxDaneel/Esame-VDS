@@ -605,16 +605,15 @@ body.device-mobile .quiz-footer{
   border-top: 1px solid var(--hairline-lite);
   z-index: 25;
 }
-/* mappa a puntini su più righe (come prima); con tante domande i puntini sono più piccoli e,
-   per sicurezza, l'altezza ha un tetto: oltre scorre da sola, centrata sulla domanda attuale */
+/* mappa a puntini come all'inizio: stessa dimensione e stesse righe. Un tetto d'altezza (circa un quarto dello schermo)
+   serve solo per le materie con centinaia di domande: oltre scorre da sola, centrata sulla domanda attuale */
 body.device-mobile .quiz-footer .dotmap{
   margin: -5px; padding: 5px; position: relative;
-  max-height: 96px; overflow-y: auto; overflow-x: hidden;
+  max-height: 28vh; max-height: 28dvh;
+  overflow-y: auto; overflow-x: hidden;
   scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 body.device-mobile .quiz-footer .dotmap::-webkit-scrollbar{ display: none; }
-body.device-mobile .quiz-footer .dotmap.dense{ gap: 3px; }
-body.device-mobile .quiz-footer .dotmap.dense .dot{ width: 5px; height: 5px; }
 body.device-mobile .quiz-footer .quiz-nav{ margin: 0; }
 body.device-mobile .quiz-footer .quiz-nav .side{ gap:7px; }
 body.device-mobile .quiz-footer .quiz-nav .btn{ padding: 8px 12px; min-height: 40px; font-size: 13px; }

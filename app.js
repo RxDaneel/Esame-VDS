@@ -6,8 +6,8 @@
 const MATERIA_ORDER = ["1","2","3","4","5","6","7","8","9"];
 
 // Versione dell'app. BUILD va aggiornato ad ogni pubblicazione, insieme a version.json
-const APP_VERSION = '2.2';
-const BUILD = '20261220161039';
+const APP_VERSION = '2.3';
+const BUILD = '20261220161451';
 function buildLabel(b){
   return b.slice(6,8) + '/' + b.slice(4,6) + '/' + b.slice(0,4) + ' ' + b.slice(8,10) + ':' + b.slice(10,12);
 }
@@ -390,7 +390,6 @@ function renderQuizScreen(){
   });
 
   const dotmap = el.querySelector('#dotmap');
-  if(total > 60) dotmap.classList.add('dense');     // con tante domande i puntini diventano più piccoli, così occupano poche righe
   state.questions.forEach((qq, i)=>{
     const ans = state.answers[i];
     let cls = 'dot';
