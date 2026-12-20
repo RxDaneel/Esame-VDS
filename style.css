@@ -891,3 +891,5 @@ body.device-mobile .star-btn.sm{ width:32px; height:32px; }
 .stars-screen{ padding-bottom: 24px; }
 .stars-screen .review-hint{ margin-top: 10px; }
 .stars-screen .section-label{ margin-top: 22px; }
+
+body.device-web .mode-card-wide{ grid-column: 1 / -1; }

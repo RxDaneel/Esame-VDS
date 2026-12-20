@@ -6,8 +6,8 @@
 const MATERIA_ORDER = ["1","2","3","4","5","6","7","8","9"];
 
 // Versione dell'app. BUILD va aggiornato ad ogni pubblicazione, insieme a version.json
-const APP_VERSION = '2.5';
-const BUILD = '20261220164812';
+const APP_VERSION = '2.6';
+const BUILD = '20261220170803';
 function buildLabel(b){
   return b.slice(6,8) + '/' + b.slice(4,6) + '/' + b.slice(0,4) + ' ' + b.slice(8,10) + ':' + b.slice(10,12);
 }
@@ -169,7 +169,7 @@ function renderSpecialtyScreen(){
   const grid = el.querySelector('#specGrid');
   const cards = document.createElement('div');
   cards.className = 'home-cards';
-  cards.append(StatsUI.homeCard(), starsHomeCard());
+  cards.append(StatsUI.homeCard());
   el.insertBefore(cards, grid);
   Object.entries(QUIZ_DATA.specialita).forEach(([key, sp])=>{
     const btn = document.createElement('button');
@@ -193,6 +193,7 @@ function renderSpecialtyScreen(){
 
 function renderMenuScreen(){
   const sp = QUIZ_DATA.specialita[state.specialtyKey];
+  const starsN = Stars.count();
   const el = document.createElement('div');
   el.className = 'screen';
   el.innerHTML = `
@@ -216,12 +217,22 @@ function renderMenuScreen(){
         <span class="mode-desc">Tutte le domande di una singola materia, per studiare un argomento alla volta.</span>
         <span class="mode-meta">9 MATERIE DISPONIBILI</span>
       </button>
+      <button class="mode-card mode-card-wide" id="cardStars">
+        <span class="mode-icon">${starSvg(20)}</span>
+        <span class="mode-title">Domande con stella</span>
+        <span class="mode-desc">Le domande che hai segnato perché sono difficili: le ripassi tutte insieme, anche se le sai.</span>
+        <span class="mode-meta">${starsN ? starsN + (starsN === 1 ? ' DOMANDA' : ' DOMANDE') : 'NESSUNA ANCORA'}</span>
+      </button>
     </div>
   `;
   $main.appendChild(el);
   el.querySelector('#cardEsame').addEventListener('click', ()=> startEsame());
   el.querySelector('#cardMateria').addEventListener('click', ()=>{
     state.screen = 'subjectPick';
+    render();
+  });
+  el.querySelector('#cardStars').addEventListener('click', ()=>{
+    state.screen = 'stars';
     render();
   });
 }
@@ -327,7 +338,6 @@ function startStarred(){
   if(qs.length === 0) return;
   if(state.randomOrder) qs = shuffle(qs);
   state.mode = 'stelle';
-  state.specialtyKey = null;
   state.materiaKey = null;
   state.questions = qs;
   state.answers = new Array(qs.length).fill(null);
@@ -342,7 +352,7 @@ function startStarred(){
 
 const STAR_PATH = '<path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z"/>';
 function starSvg(size){
-  return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">' + STAR_PATH + '</svg>';
+  return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">' + STAR_PATH + '</svg>';
 }
 function setStarState(btn, on){
   btn.classList.toggle('on', on);
@@ -364,26 +374,6 @@ function starButton(qid, small){
     setStarState(b, on);
     b.dispatchEvent(new CustomEvent('starchange', { bubbles: true, detail: { qid, on } }));
   });
-  return b;
-}
-
-function starsHomeCard(){
-  const n = Stars.count();
-  const b = document.createElement('button');
-  b.className = 'streak-card star-card' + (n ? ' done' : '');
-  b.id = 'starCard';
-  b.innerHTML = `
-    <span class="streak-flame">${starSvg(22)}</span>
-    <span class="streak-text">
-      <b>Domande con stella</b>
-      <span></span>
-    </span>
-    <span class="streak-go" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
-  `;
-  b.querySelector('.streak-text span').textContent = n
-    ? n + (n === 1 ? ' domanda da ripassare' : ' domande da ripassare')
-    : 'Nessuna ancora: tocca la stella durante un quiz';
-  b.addEventListener('click', ()=>{ state.screen = 'stars'; render(); });
   return b;
 }
 
