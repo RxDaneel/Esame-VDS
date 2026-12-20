@@ -6,8 +6,8 @@
 const MATERIA_ORDER = ["1","2","3","4","5","6","7","8","9"];
 
 // Versione dell'app. BUILD va aggiornato ad ogni pubblicazione, insieme a version.json
-const APP_VERSION = '2.4';
-const BUILD = '20261220161828';
+const APP_VERSION = '2.5';
+const BUILD = '20261220164812';
 function buildLabel(b){
   return b.slice(6,8) + '/' + b.slice(4,6) + '/' + b.slice(0,4) + ' ' + b.slice(8,10) + ':' + b.slice(10,12);
 }
@@ -141,6 +141,7 @@ function render(){
     quiz: renderQuizScreen,
     results: renderResultsScreen,
     stats: StatsUI.renderScreen,
+    stars: renderStarsScreen,
   };
   document.body.classList.toggle('on-quiz', state.screen === 'quiz');
   (map[state.screen] || renderSpecialtyScreen)();
@@ -166,7 +167,10 @@ function renderSpecialtyScreen(){
   `;
   $main.appendChild(el);
   const grid = el.querySelector('#specGrid');
-  el.insertBefore(StatsUI.homeCard(), grid);
+  const cards = document.createElement('div');
+  cards.className = 'home-cards';
+  cards.append(StatsUI.homeCard(), starsHomeCard());
+  el.insertBefore(cards, grid);
   Object.entries(QUIZ_DATA.specialita).forEach(([key, sp])=>{
     const btn = document.createElement('button');
     btn.className = 'spec-card';
@@ -271,7 +275,7 @@ function startEsame(){
     const materia = sp.materie[k];
     const quota = sp.quote_esame[i];
     const picked = sample(materia.domande, quota);
-    picked.forEach(d=> qs.push({materiaKey:k, materiaNome: materia.nome, ...d}));
+    picked.forEach(d=> qs.push({materiaKey:k, materiaNome: materia.nome, ...d, qid: Stars.id(d)}));
   });
   state.mode = 'esame';
   state.materiaKey = null;
@@ -289,7 +293,7 @@ function startMateria(k){
   const materia = sp.materie[k];
   let ordered = materia.domande;
   if(state.randomOrder) ordered = shuffle(ordered);
-  const qs = ordered.map(d=> ({materiaKey:k, materiaNome: materia.nome, ...d}));
+  const qs = ordered.map(d=> ({materiaKey:k, materiaNome: materia.nome, ...d, qid: Stars.id(d)}));
   state.mode = 'materia';
   state.materiaKey = k;
   state.questions = qs;
@@ -301,8 +305,13 @@ function startMateria(k){
   render();
 }
 
+// domande da ripassare: quelle sbagliate più quelle con la stella (anche se giuste o senza risposta)
+function reviewTargets(){
+  return state.questions.filter((q,i)=> (state.answers[i] !== null && state.answers[i] !== q.esatta) || Stars.has(q.qid));
+}
+
 function startReviewWrong(){
-  const wrongQs = state.questions.filter((q,i)=> state.answers[i] !== null && state.answers[i] !== q.esatta);
+  const wrongQs = reviewTargets();
   if(wrongQs.length === 0) return;
   state.questions = wrongQs;
   state.answers = new Array(wrongQs.length).fill(null);
@@ -311,6 +320,138 @@ function startReviewWrong(){
   state.isReview = true;
   state.screen = 'quiz';
   render();
+}
+
+function startStarred(){
+  let qs = Stars.entries().map(e=> ({materiaKey: e.materiaKey, materiaNome: e.materiaNome, ...e.q, qid: e.id}));
+  if(qs.length === 0) return;
+  if(state.randomOrder) qs = shuffle(qs);
+  state.mode = 'stelle';
+  state.specialtyKey = null;
+  state.materiaKey = null;
+  state.questions = qs;
+  state.answers = new Array(qs.length).fill(null);
+  state.index = 0;
+  state.verified = false;
+  state.isReview = true;
+  state.screen = 'quiz';
+  render();
+}
+
+/* ---------------- STELLE ---------------- */
+
+const STAR_PATH = '<path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z"/>';
+function starSvg(size){
+  return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">' + STAR_PATH + '</svg>';
+}
+function setStarState(btn, on){
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const label = on ? 'Togli la stella da questa domanda' : 'Segna questa domanda con la stella';
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+}
+// Pulsante stella: aggiorna se stesso senza ridisegnare la schermata e avvisa con l'evento 'starchange'
+function starButton(qid, small){
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'icon-btn star-btn' + (small ? ' sm' : '');
+  b.innerHTML = starSvg(small ? 17 : 20);
+  setStarState(b, Stars.has(qid));
+  b.addEventListener('click', e=>{
+    e.stopPropagation();
+    const on = Stars.toggle(qid);
+    setStarState(b, on);
+    b.dispatchEvent(new CustomEvent('starchange', { bubbles: true, detail: { qid, on } }));
+  });
+  return b;
+}
+
+function starsHomeCard(){
+  const n = Stars.count();
+  const b = document.createElement('button');
+  b.className = 'streak-card star-card' + (n ? ' done' : '');
+  b.id = 'starCard';
+  b.innerHTML = `
+    <span class="streak-flame">${starSvg(22)}</span>
+    <span class="streak-text">
+      <b>Domande con stella</b>
+      <span></span>
+    </span>
+    <span class="streak-go" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+  `;
+  b.querySelector('.streak-text span').textContent = n
+    ? n + (n === 1 ? ' domanda da ripassare' : ' domande da ripassare')
+    : 'Nessuna ancora: tocca la stella durante un quiz';
+  b.addEventListener('click', ()=>{ state.screen = 'stars'; render(); });
+  return b;
+}
+
+// Scheda di una domanda per la revisione: risposta giusta evidenziata, stella per segnarla
+function buildReviewItem(q, label, status, answer){
+  const item = document.createElement('div');
+  item.className = 'review-item';
+  item.innerHTML = `
+    <div class="review-head">
+      ${status ? `<span class="review-status ${status}">${status==='ok'?'✓':status==='no'?'✕':'–'}</span>` : ''}
+      <span class="review-label"></span>
+    </div>
+    <p class="review-q">${escapeHtml(q.domanda)}</p>
+    ${q.figura ? `<img class="question-figure" src="${IMAGES['fig'+q.figura+'.jpg']}" alt="Figura ${q.figura}">` : ''}
+    <div class="review-opts">
+      ${q.opzioni.map((opt,oi)=>{
+        let cls = '';
+        if(oi===q.esatta) cls='correct';
+        else if(oi===answer) cls='wrong';
+        return `<div class="review-opt ${cls}"><span class="letter">${String.fromCharCode(65+oi)}</span><span>${escapeHtml(opt)}</span></div>`;
+      }).join('')}
+    </div>
+  `;
+  item.querySelector('.review-label').textContent = label;
+  item.querySelector('.review-head').appendChild(starButton(q.qid, true));
+  return item;
+}
+
+function renderStarsScreen(){
+  const list = Stars.entries();
+  const el = document.createElement('div');
+  el.className = 'screen stars-screen';
+  el.innerHTML = `
+    <div class="eyebrow">Da ripassare</div>
+    <h1 class="screen-title">Domande con stella</h1>
+    <p class="screen-sub">Le domande che hai segnato perché sono difficili. Entrano nel ripasso dopo ogni verifica, anche se rispondi giusto.</p>
+    <div id="starsBody"></div>
+  `;
+  $main.appendChild(el);
+  const body = el.querySelector('#starsBody');
+  if(list.length === 0){
+    body.innerHTML = '<div class="stat-card"><p class="backup-text" style="margin:0">Nessuna domanda con la stella. Durante un quiz tocca la stella in alto a destra per salvare le domande che vuoi ripassare.</p></div>';
+    return;
+  }
+  const study = document.createElement('button');
+  study.className = 'btn btn-primary btn-block';
+  study.textContent = 'Ripassa le domande con stella (' + list.length + ')';
+  study.addEventListener('click', startStarred);
+  body.appendChild(study);
+  const note = document.createElement('p');
+  note.className = 'review-hint';
+  note.textContent = 'Togliendo la stella da una domanda, resta qui finché non esci dalla pagina.';
+  body.appendChild(note);
+
+  let lastKey = null, n = 0;
+  const counts = {};
+  list.forEach(e => { counts[e.materiaKey] = (counts[e.materiaKey] || 0) + 1; });
+  list.forEach(e=>{
+    if(e.materiaKey !== lastKey){
+      lastKey = e.materiaKey; n = 0;
+      const lab = document.createElement('div');
+      lab.className = 'section-label';
+      lab.textContent = e.materiaKey + '. ' + e.materiaNome + ' · ' + counts[e.materiaKey];
+      body.appendChild(lab);
+    }
+    n++;
+    body.appendChild(buildReviewItem({ ...e.q, qid: e.id }, n + ' / ' + counts[e.materiaKey], null, null));
+  });
 }
 
 /* ---------------- SCREEN: QUIZ ---------------- */
@@ -328,7 +469,7 @@ function renderQuizScreen(){
   el.innerHTML = `
     <div class="quiz-body" id="quizBody">
     <div class="quiz-head">
-      <div>
+      <div class="quiz-head-main">
         <div class="materia-chip">${q.materiaNome}</div>
         <div class="quiz-progress-txt">Domanda <b>${state.index+1}</b> / ${total} &nbsp;·&nbsp; risposte date: <b>${answered}</b>/${total}</div>
       </div>
@@ -365,6 +506,9 @@ function renderQuizScreen(){
     </div>
   `;
   $main.appendChild(el);
+
+  const head = el.querySelector('.quiz-head');
+  head.insertBefore(starButton(q.qid, false), head.querySelector('.gauge-mini'));
 
   const optWrap = el.querySelector('#optionsWrap');
   const given = state.answers[state.index];
@@ -451,7 +595,7 @@ function renderResultsScreen(){
   el.className = 'screen';
   el.innerHTML = `
     <div class="eyebrow">Esito</div>
-    <h1 class="screen-title">${state.isReview ? 'Risultato ripasso errori' : (state.mode==='esame' ? 'Risultato simulazione esame' : 'Risultato — ' + currentMateriaName())}</h1>
+    <h1 class="screen-title">${state.mode==='stelle' ? 'Risultato ripasso domande con stella' : (state.isReview ? 'Risultato ripasso errori' : (state.mode==='esame' ? 'Risultato simulazione esame' : 'Risultato — ' + currentMateriaName()))}</h1>
 
     <div class="result-top">
       <div class="gauge-big">
@@ -468,6 +612,7 @@ function renderResultsScreen(){
           <div class="stat esatte"><b>${esatte}</b><span>Esatte</span></div>
           <div class="stat errate"><b>${errate}</b><span>Errate</span></div>
           <div class="stat bianche"><b>${bianche}</b><span>Non risposte</span></div>
+          <div class="stat stelle"><b id="starCount">0</b><span>Con stella</span></div>
         </div>
       </div>
     </div>
@@ -476,9 +621,10 @@ function renderResultsScreen(){
 
     <div class="quiz-nav" style="margin-bottom:8px;">
       <button class="btn btn-ghost" id="btnRetry">↻ Riprova</button>
-      ${errate > 0 ? `<button class="btn btn-primary" id="btnReviewWrong">Ripassa ${errate===1 ? '1 errore' : errate+' errori'}</button>` : ''}
-      <button class="btn ${errate > 0 ? 'btn-ghost' : 'btn-primary'}" id="btnMenu">Torna al menu</button>
+      <button class="btn btn-primary" id="btnReviewWrong" hidden></button>
+      <button class="btn btn-ghost" id="btnMenu">${state.mode==='stelle' ? 'Torna alle stelle' : 'Torna al menu'}</button>
     </div>
+    <p class="review-hint" id="reviewHint" hidden>Il ripasso comprende gli errori e le domande con stella, anche se giuste.</p>
 
     <div class="section-label">Revisione domande</div>
     <div id="reviewList"></div>
@@ -491,35 +637,36 @@ function renderResultsScreen(){
   state.questions.forEach((q,i)=>{
     const a = state.answers[i];
     const status = a===null ? 'blank' : (a===q.esatta ? 'ok' : 'no');
-    const item = document.createElement('div');
-    item.className = 'review-item';
-    item.innerHTML = `
-      <div class="review-head">
-        <span class="review-status ${status}">${status==='ok'?'✓':status==='no'?'✕':'–'}</span>
-        <span>DOMANDA ${i+1} · ${q.materiaNome.toUpperCase()}</span>
-      </div>
-      <p class="review-q">${escapeHtml(q.domanda)}</p>
-      ${q.figura ? `<img class="question-figure" src="${IMAGES['fig'+q.figura+'.jpg']}" alt="Figura ${q.figura}">` : ''}
-      <div class="review-opts">
-        ${q.opzioni.map((opt,oi)=>{
-          let cls = '';
-          if(oi===q.esatta) cls='correct';
-          else if(oi===a) cls='wrong';
-          return `<div class="review-opt ${cls}"><span class="letter">${String.fromCharCode(65+oi)}</span><span>${escapeHtml(opt)}</span></div>`;
-        }).join('')}
-      </div>
-    `;
-    list.appendChild(item);
+    list.appendChild(buildReviewItem(q, 'DOMANDA ' + (i+1) + ' · ' + q.materiaNome.toUpperCase(), status, a));
   });
 
-  el.querySelector('#btnRetry').addEventListener('click', ()=>{
-    if(state.mode==='esame') startEsame(); else startMateria(state.materiaKey);
-  });
-  if(errate > 0){
-    el.querySelector('#btnReviewWrong').addEventListener('click', startReviewWrong);
+  // pulsante di ripasso: errori + domande con stella (si aggiorna quando metti o togli una stella)
+  const btnReview = el.querySelector('#btnReviewWrong'), btnMenu = el.querySelector('#btnMenu');
+  function updateReviewBtn(){
+    const targets = reviewTargets();
+    const n = targets.length;
+    const starred = state.questions.filter(q => Stars.has(q.qid)).length;
+    const wrongN = state.questions.filter((q,i)=> state.answers[i] !== null && state.answers[i] !== q.esatta).length;
+    const wrongOnly = n === wrongN;
+    el.querySelector('#starCount').textContent = starred;
+    btnReview.hidden = n === 0;
+    el.querySelector('#reviewHint').hidden = n === 0 || wrongOnly;
+    btnReview.textContent = wrongOnly
+      ? 'Ripassa ' + (n === 1 ? '1 errore' : n + ' errori')
+      : 'Ripassa ' + n + (n === 1 ? ' domanda' : ' domande');
+    btnMenu.classList.toggle('btn-primary', n === 0);
+    btnMenu.classList.toggle('btn-ghost', n !== 0);
   }
-  el.querySelector('#btnMenu').addEventListener('click', ()=>{
-    state.screen = 'menu';
+  updateReviewBtn();
+  el.addEventListener('starchange', updateReviewBtn);
+
+  el.querySelector('#btnRetry').addEventListener('click', ()=>{
+    if(state.mode==='stelle') startStarred();
+    else if(state.mode==='esame') startEsame(); else startMateria(state.materiaKey);
+  });
+  btnReview.addEventListener('click', startReviewWrong);
+  btnMenu.addEventListener('click', ()=>{
+    state.screen = state.mode === 'stelle' ? 'stars' : 'menu';
     render();
   });
 }

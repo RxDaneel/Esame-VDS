@@ -5,6 +5,87 @@
 
 const STATS_KEY = 'vds_stats';
 
+/* ==========================================================
+   STELLE — domande segnate da ripassare (salvate nel telefono)
+   Le domande sono riconosciute dal contenuto (testo, risposte, esatta, figura),
+   quindi una domanda uguale in più specialità ha una sola stella.
+   ========================================================== */
+const STARS_KEY = 'vds_stars';
+const Stars = (function(){
+  function hash53(str){
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for(let i = 0; i < str.length; i++){
+      const ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  }
+  const norm = t => String(t).split(/\s+/).join(' ').trim();
+  function id(q){
+    return hash53([norm(q.domanda), q.opzioni.map(norm).join('\u0001'), q.esatta, q.figura || ''].join('\u0002')).toString(36);
+  }
+
+  let cache = null;
+  function clean(o){
+    const r = {};
+    if(o && typeof o === 'object'){
+      for(const [k, v] of Object.entries(o)){
+        if(/^[0-9a-z]{4,20}$/.test(k)) r[k] = (Number.isFinite(+v) && +v > 0) ? Math.floor(+v) : Date.now();
+      }
+    }
+    return r;
+  }
+  function load(){
+    if(!cache){
+      try{ cache = clean(JSON.parse(localStorage.getItem(STARS_KEY) || '{}')); }catch(e){ cache = {}; }
+    }
+    return cache;
+  }
+  function save(){ try{ localStorage.setItem(STARS_KEY, JSON.stringify(cache)); }catch(e){} }
+
+  function has(qid){ return Object.prototype.hasOwnProperty.call(load(), qid); }
+  function toggle(qid){
+    const s = load();
+    if(has(qid)) delete s[qid]; else s[qid] = Date.now();
+    save();
+    return has(qid);
+  }
+
+  // indice id -> domanda (si costruisce una volta sola, alla prima richiesta)
+  let index = null;
+  function buildIndex(){
+    index = new Map();
+    for(const sp of Object.values(QUIZ_DATA.specialita)){
+      for(const [mk, m] of Object.entries(sp.materie)){
+        for(const q of m.domande){
+          const k = id(q);
+          if(!index.has(k)) index.set(k, { id: k, q, materiaKey: mk, materiaNome: m.nome });
+        }
+      }
+    }
+  }
+  // le domande con stella che esistono nei dati, in ordine di materia
+  function entries(){
+    if(!index) buildIndex();
+    const s = load(), out = [];
+    index.forEach(e => { if(Object.prototype.hasOwnProperty.call(s, e.id)) out.push(e); });
+    return out.sort((a, b) => (+a.materiaKey) - (+b.materiaKey));
+  }
+  function count(){ return entries().length; }
+
+  function all(){ return Object.assign({}, load()); }
+  function merge(obj){
+    const inc = clean(obj), s = load();
+    let added = 0;
+    for(const [k, v] of Object.entries(inc)){ if(!(k in s)){ s[k] = v; added++; } }
+    if(added) save();
+    return added;
+  }
+  return { id, has, toggle, entries, count, all, merge };
+})();
+
 const Stats = (function(){
   /* ---- date (sempre in ora locale, giorno = 'AAAA-MM-GG') ---- */
   const pad2 = n => String(n).padStart(2, '0');
@@ -145,7 +226,7 @@ const Stats = (function(){
   /* ---- esportazione / importazione / azzeramento ---- */
   function exportObject(){
     const s = load();
-    return { app: 'esame-vds', v: 1, exported: new Date().toISOString(), days: s.days, exams: s.exams, mat: s.mat };
+    return { app: 'esame-vds', v: 1, exported: new Date().toISOString(), days: s.days, exams: s.exams, mat: s.mat, stars: Stars.all() };
   }
   // Unisce i dati del file a quelli presenti (per ogni giorno vale il valore più alto: importare due volte lo stesso file non duplica nulla)
   function importMerge(obj){
@@ -167,7 +248,8 @@ const Stats = (function(){
       if(!c) s.mat[k] = v; else { c.a = Math.max(c.a, v.a); c.ok = Math.min(Math.max(c.ok, v.ok), c.a); }
     }
     save();
-    return { newDays, newExams };
+    const newStars = Stars.merge(obj.stars);
+    return { newDays, newExams, newStars };
   }
   function reset(){ cache = empty(); save(); }
 
@@ -205,7 +287,7 @@ const StatsUI = (function(){
       sub = 'Completa una simulazione d\'esame per iniziare una nuova serie';
     }else{
       title = 'Inizia la tua serie';
-      sub = 'Una simulazione d\'esame completa al giorno: la serie e le statistiche partono da lì';
+      sub = 'Completa una simulazione d\'esame al giorno';
     }
     const b = document.createElement('button');
     b.className = 'streak-card' + (st.todayDone ? ' done' : '');
@@ -566,7 +648,7 @@ const StatsUI = (function(){
 
       <div class="section-label">Copia dei dati</div>
       <div class="stat-card">
-        <p class="backup-text">Le statistiche stanno solo in questa app, su questo dispositivo. Esportale in un file per tenerne una copia o per spostarle altrove; con «Importa» le riunisci a quelle presenti.</p>
+        <p class="backup-text">Statistiche e domande con stella stanno solo in questa app, su questo dispositivo. Esportale in un file per tenerne una copia o per spostarle altrove; con «Importa» le riunisci a quelle presenti.</p>
         <div class="backup-btns">
           <button type="button" class="btn btn-primary" id="btnExport">Esporta</button>
           <button type="button" class="btn" id="btnImport">Importa</button>
@@ -601,14 +683,14 @@ const StatsUI = (function(){
       if(!f) return;
       try{
         const r = Stats.importMerge(JSON.parse(await f.text()));
-        pendingMsg = 'Importazione riuscita: ' + r.newDays + ' ' + pl(r.newDays, 'giorno nuovo', 'giorni nuovi') + ', ' + r.newExams + ' ' + pl(r.newExams, 'simulazione nuova', 'simulazioni nuove') + '.';
+        pendingMsg = 'Importazione riuscita: ' + r.newDays + ' ' + pl(r.newDays, 'giorno nuovo', 'giorni nuovi') + ', ' + r.newExams + ' ' + pl(r.newExams, 'simulazione nuova', 'simulazioni nuove') + ', ' + r.newStars + ' ' + pl(r.newStars, 'stella nuova', 'stelle nuove') + '.';
         render();
       }catch(e){
         msg.textContent = 'Non riesco a leggere questo file: serve un file esportato da questa app.';
       }
     });
     el.querySelector('#btnReset').addEventListener('click', ()=>{
-      if(!confirm('Cancellare tutte le statistiche salvate su questo dispositivo? Non si può annullare.')) return;
+      if(!confirm('Cancellare tutte le statistiche salvate su questo dispositivo? Le domande con stella restano. Non si può annullare.')) return;
       Stats.reset();
       pendingMsg = 'Statistiche azzerate.';
       render();

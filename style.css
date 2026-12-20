@@ -728,7 +728,7 @@ body.device-web .result-top{ align-items:center; }
   width:100%;
   display:flex; align-items:center; gap:14px;
   padding: 14px 14px 14px 16px;
-  margin: 0 0 18px;
+  margin: 0;
   background: var(--panel);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
@@ -871,3 +871,23 @@ body.device-web .result-top{ align-items:center; }
 body.device-mobile .stat-tiles{ gap:8px; }
 body.device-mobile .tile{ padding:12px 10px; }
 body.device-mobile .tile b{ font-size:25px; }
+
+/* ================================================================
+   STELLE (domande da ripassare)
+   ================================================================ */
+.home-cards{ display:flex; flex-direction:column; gap:10px; margin: 0 0 18px; }
+.btn[hidden]{ display:none; }
+.quiz-head-main{ flex:1; min-width:0; }
+.quiz-head > .star-btn{ margin-left:auto; }
+.star-btn svg{ fill:none; transition: fill .12s ease; }
+.star-btn.on{ color: var(--amber); border-color: var(--amber-dim); background: var(--tint-accent-2); }
+.star-btn.on svg{ fill: currentColor; }
+.star-btn.sm{ width:32px; height:32px; margin-left:auto; border-radius:9px; }
+body.device-mobile .star-btn.sm{ width:32px; height:32px; }
+.review-label{ flex:1; min-width:0; }
+.stat.stelle b{ color: var(--amber); }
+.review-hint{ margin: 0 0 10px; font-size:12px; color: var(--text-dim); line-height:1.45; }
+.review-hint[hidden]{ display:none; }
+.stars-screen{ padding-bottom: 24px; }
+.stars-screen .review-hint{ margin-top: 10px; }
+.stars-screen .section-label{ margin-top: 22px; }
