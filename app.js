@@ -6,8 +6,8 @@
 const MATERIA_ORDER = ["1","2","3","4","5","6","7","8","9"];
 
 // Versione dell'app. BUILD va aggiornato ad ogni pubblicazione, insieme a version.json
-const APP_VERSION = '2.0';
-const BUILD = '20261014203157';
+const APP_VERSION = '2.1';
+const BUILD = '20261220160310';
 function buildLabel(b){
   return b.slice(6,8) + '/' + b.slice(4,6) + '/' + b.slice(0,4) + ' ' + b.slice(8,10) + ':' + b.slice(10,12);
 }
@@ -140,7 +140,9 @@ function render(){
     subjectPick: renderSubjectPickScreen,
     quiz: renderQuizScreen,
     results: renderResultsScreen,
+    stats: StatsUI.renderScreen,
   };
+  document.body.classList.toggle('on-quiz', state.screen === 'quiz');
   (map[state.screen] || renderSpecialtyScreen)();
   window.scrollTo(0,0);
 }
@@ -164,6 +166,7 @@ function renderSpecialtyScreen(){
   `;
   $main.appendChild(el);
   const grid = el.querySelector('#specGrid');
+  el.insertBefore(StatsUI.homeCard(), grid);
   Object.entries(QUIZ_DATA.specialita).forEach(([key, sp])=>{
     const btn = document.createElement('button');
     btn.className = 'spec-card';
@@ -323,6 +326,7 @@ function renderQuizScreen(){
   const offset = circumference - (pct(state.index+1,total)/100)*circumference;
 
   el.innerHTML = `
+    <div class="quiz-body" id="quizBody">
     <div class="quiz-head">
       <div>
         <div class="materia-chip">${q.materiaNome}</div>
@@ -345,6 +349,7 @@ function renderQuizScreen(){
       <p class="question-text">${escapeHtml(q.domanda)}</p>
       ${q.figura ? `<img class="question-figure" src="${IMAGES['fig'+q.figura+'.jpg']}" alt="Figura ${q.figura}">` : ''}
       <div class="options" id="optionsWrap"></div>
+    </div>
     </div>
 
     <div class="quiz-footer">
@@ -374,6 +379,7 @@ function renderQuizScreen(){
     b.className = cls;
     b.innerHTML = `<span class="letter">${String.fromCharCode(65+i)}</span><span>${escapeHtml(opt)}</span>`;
     b.addEventListener('click', ()=>{
+      if(state.answers[state.index] === null) Stats.record(state.isReview, i === q.esatta, q.materiaKey);
       state.answers[state.index] = i;
       if(state.index < total - 1){
         state.index++;
@@ -395,10 +401,20 @@ function renderQuizScreen(){
     d.addEventListener('click', ()=>{ state.index = i; render(); });
     dotmap.appendChild(d);
   });
+  // porta il puntino della domanda attuale al centro della mappa (se la mappa scorre)
+  const curDot = dotmap.querySelector('.dot.current');
+  if(curDot){
+    if(dotmap.scrollWidth > dotmap.clientWidth + 1) dotmap.scrollLeft = curDot.offsetLeft - (dotmap.clientWidth - curDot.offsetWidth) / 2;
+    if(dotmap.scrollHeight > dotmap.clientHeight + 1) dotmap.scrollTop = curDot.offsetTop - (dotmap.clientHeight - curDot.offsetHeight) / 2;
+  }
 
   el.querySelector('#btnPrev').addEventListener('click', ()=>{ state.index--; render(); });
   el.querySelector('#btnNext').addEventListener('click', ()=>{ state.index++; render(); });
   el.querySelector('#btnVerify').addEventListener('click', ()=>{
+    if(state.mode === 'esame' && !state.isReview){
+      const t = tally();
+      if(t.esatte + t.errate > 0) Stats.recordExam(state.specialtyKey, t.total, t.esatte, t.esatte >= t.total - Math.floor(t.total/10));
+    }
     state.verified = true;
     state.screen = 'results';
     render();
@@ -407,7 +423,7 @@ function renderQuizScreen(){
 
 /* ---------------- SCREEN: RESULTS ---------------- */
 
-function renderResultsScreen(){
+function tally(){
   const total = state.questions.length;
   let esatte=0, errate=0, bianche=0;
   state.questions.forEach((q,i)=>{
@@ -416,8 +432,15 @@ function renderResultsScreen(){
     else if(a===q.esatta) esatte++;
     else errate++;
   });
+  return { total, esatte, errate, bianche };
+}
+
+function renderResultsScreen(){
+  const { total, esatte, errate, bianche } = tally();
   const maxErrate = Math.floor(total/10);
   const idoneo = esatte >= (total - maxErrate);
+  // L'idoneità vale solo per le simulazioni d'esame, non per il ripasso errori né per le singole materie
+  const showIdoneo = state.mode === 'esame' && !state.isReview;
 
   const circumference = 2*Math.PI*58;
   const offset = circumference - (pct(esatte,total)/100)*circumference;
@@ -432,13 +455,13 @@ function renderResultsScreen(){
       <div class="gauge-big">
         <svg width="132" height="132" viewBox="0 0 132 132">
           <circle class="track" cx="66" cy="66" r="58" fill="none" stroke-width="9"/>
-          <circle class="fill ${idoneo ? 'is-pass' : 'is-fail'}" cx="66" cy="66" r="58" fill="none" stroke-width="9"
+          <circle class="fill ${showIdoneo ? (idoneo ? 'is-pass' : 'is-fail') : ''}" cx="66" cy="66" r="58" fill="none" stroke-width="9"
             stroke-linecap="round" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"/>
         </svg>
         <div class="center"><b>${pct(esatte,total)}%</b><span>corrette</span></div>
       </div>
       <div class="result-info">
-        <div class="result-badge ${idoneo?'pass':'fail'}">${idoneo ? 'IDONEO' : 'NON IDONEO'}</div>
+        ${showIdoneo ? `<div class="result-badge ${idoneo?'pass':'fail'}">${idoneo ? 'IDONEO' : 'NON IDONEO'}</div>` : ''}
         <div class="result-stats">
           <div class="stat esatte"><b>${esatte}</b><span>Esatte</span></div>
           <div class="stat errate"><b>${errate}</b><span>Errate</span></div>
@@ -446,6 +469,8 @@ function renderResultsScreen(){
         </div>
       </div>
     </div>
+
+    <div id="streakSlot"></div>
 
     <div class="quiz-nav" style="margin-bottom:8px;">
       <button class="btn btn-ghost" id="btnRetry">↻ Riprova</button>
@@ -457,6 +482,8 @@ function renderResultsScreen(){
     <div id="reviewList"></div>
   `;
   $main.appendChild(el);
+
+  el.querySelector('#streakSlot').appendChild(StatsUI.resultNote());
 
   const list = el.querySelector('#reviewList');
   state.questions.forEach((q,i)=>{

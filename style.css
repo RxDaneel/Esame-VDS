@@ -558,21 +558,16 @@ body.device-mobile .question-card{ padding: 14px 15px; }
 body.device-mobile .question-text{ font-size: 14.5px; line-height:1.38; margin-bottom: 10px; }
 body.device-mobile .question-figure{ max-height: 130px; width:auto; max-width:100%; margin: 0 auto 10px; }
 body.device-mobile .options{ gap: 7px; }
-body.device-mobile .options{
-  max-height: 70vh;
-  max-height: 70dvh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding-right: 2px;
-}
 body.device-mobile .dot{ width:7px; height:7px; }
 
-/* fixed bottom bar during quiz: dot map + nav grouped together as one block.
-   Uses a flex "app shell" + sticky footer instead of position:fixed, which is
-   far more reliable across mobile browsers (avoids iOS/Android viewport quirks). */
+/* App shell su telefono: l'app occupa esattamente lo schermo (nessuno scorrimento della pagina).
+   Nel quiz c'è UN SOLO elemento che scorre (.quiz-body); la barra in basso (puntini + Precedente/Successivo
+   + Verifica) è un blocco normale sotto di esso, quindi non copre mai le risposte. */
+body.device-mobile{ overflow: hidden; overscroll-behavior: none; }
 body.device-mobile .app{
-  height: 100vh;
-  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  min-height: 0;
   overflow: hidden;
 }
 body.device-mobile .main{
@@ -583,6 +578,7 @@ body.device-mobile .main{
   display: flex;
   flex-direction: column;
 }
+body.device-mobile.on-quiz .main{ overflow: hidden; padding-bottom: 0; }
 body.device-mobile .screen-quiz{
   flex: 1;
   min-height: 0;
@@ -590,10 +586,16 @@ body.device-mobile .screen-quiz{
   flex-direction: column;
   padding-bottom: 0;
 }
+body.device-mobile .quiz-body{
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: 14px;
+}
 body.device-mobile .quiz-footer{
-  margin-top: auto;
-  position: sticky;
-  bottom: 0;
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -603,7 +605,13 @@ body.device-mobile .quiz-footer{
   border-top: 1px solid var(--hairline-lite);
   z-index: 25;
 }
-body.device-mobile .quiz-footer .dotmap{ margin: -4px; }
+/* con molte domande la mappa a puntini resta su UNA riga e scorre di lato (si centra da sola sulla domanda attuale) */
+body.device-mobile .quiz-footer .dotmap{
+  margin: -4px; position: relative;
+  flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+body.device-mobile .quiz-footer .dotmap::-webkit-scrollbar{ display: none; }
 body.device-mobile .quiz-footer .quiz-nav{ margin: 0; }
 body.device-mobile .quiz-footer .quiz-nav .side{ gap:7px; }
 body.device-mobile .quiz-footer .quiz-nav .btn{ padding: 8px 12px; min-height: 40px; font-size: 13px; }
@@ -664,6 +672,7 @@ body.device-web .dotmap::before{
 }
 body.device-web .quiz-nav{ grid-area: nav; }
 body.device-web .quiz-footer{ display: contents; }
+body.device-web .quiz-body{ display: contents; }
 body.device-web .question-text{ font-size: 20px; }
 body.device-web .option{ font-size: 15px; }
 
@@ -698,3 +707,175 @@ body.device-web .result-top{ align-items:center; }
 .sw-light{ background:#F3F1EA; box-shadow: inset 0 0 0 7px #DFDBCF; }
 .setting-row{ display:flex; justify-content:space-between; align-items:center; padding: 14px 0; margin-bottom: 18px; border-top:1px solid var(--hairline); border-bottom:1px solid var(--hairline); }
 .setting-value{ font-family: var(--font-mono); font-size:13px; color: var(--text-mid); }
+
+/* ================================================================
+   STATISTICHE, SERIE, CALENDARIO
+   ================================================================ */
+.stat-card{
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+}
+.stats-screen{ max-width: 640px; padding-bottom: 24px; }
+.stats-screen .section-label{ margin-top: 24px; }
+
+/* scheda serie nella home */
+.streak-card{
+  width:100%;
+  display:flex; align-items:center; gap:14px;
+  padding: 14px 14px 14px 16px;
+  margin: 0 0 18px;
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  color: var(--text-hi);
+  text-align:left;
+  cursor:pointer;
+  font-family: var(--font-body);
+  transition: border-color .15s ease, background .15s ease;
+}
+.streak-card:hover{ border-color: var(--amber-dim); background: var(--panel-2); }
+.streak-card:active{ transform: scale(0.99); }
+.streak-flame{
+  width:42px; height:42px; flex-shrink:0;
+  border-radius: 12px;
+  display:flex; align-items:center; justify-content:center;
+  background: var(--panel-3);
+  color: var(--text-dim);
+}
+.streak-card.done .streak-flame, .tile.hot b{ color: var(--amber); }
+.streak-card.done .streak-flame{ background: var(--tint-accent-2); }
+.streak-text{ flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.streak-text b{ font-family: var(--font-display); font-size:16px; font-weight:600; }
+.streak-text > span:not(.goal-bar){ font-size:12.5px; color: var(--text-mid); line-height:1.35; }
+.streak-go{ color: var(--text-dim); display:flex; }
+.goal-bar{ display:block; height:4px; border-radius:2px; background: var(--hairline-lite); overflow:hidden; margin-top:6px; }
+.goal-bar i{ display:block; height:100%; background: var(--amber); border-radius:2px; transition: width .3s ease; }
+.goal-bar.big{ height:6px; border-radius:3px; margin: 10px 0 16px; }
+
+/* riga serie nei risultati */
+.streak-note{
+  display:flex; align-items:center; gap:10px;
+  padding: 10px 12px; margin: -8px 0 16px;
+  border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  background: var(--panel); font-size:13px; color: var(--text-mid);
+}
+.streak-note .txt{ flex:1; line-height:1.4; }
+.streak-note.done{ color: var(--text-hi); }
+.streak-flame.sm{ width:28px; height:28px; border-radius:8px; }
+.streak-flame.sm svg{ width:16px; height:16px; }
+.streak-note.done .streak-flame{ color: var(--amber); background: var(--tint-accent-2); }
+.link-btn{
+  background:none; border:none; padding:6px 4px; cursor:pointer;
+  font-family: var(--font-body); font-size:13px; font-weight:600; color: var(--amber);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* riquadri numerici */
+.stat-tiles{ display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; margin-bottom:12px; }
+.tile{
+  background: var(--panel); border:1px solid var(--hairline); border-radius: var(--radius-md);
+  padding: 14px 12px; display:flex; flex-direction:column; gap:4px;
+}
+.tile b{ font-family: var(--font-display); font-size:28px; line-height:1; }
+.tile span{ font-size:11.5px; color: var(--text-mid); line-height:1.3; }
+
+/* obiettivo di oggi */
+.goal-top{ display:flex; align-items:baseline; gap:8px; font-size:13px; color: var(--text-mid); }
+.goal-top b{ font-family: var(--font-mono); font-size:15px; color: var(--text-hi); font-weight:600; }
+.goal-ok{ margin-left:auto; display:inline-flex; align-items:center; gap:4px; color: var(--green); font-size:12.5px; font-weight:600; }
+.goal-pick{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:13px; color: var(--text-mid); }
+.seg{ display:inline-flex; border:1px solid var(--hairline-lite); border-radius:10px; overflow:hidden; }
+.seg button{
+  background: transparent; border:none; color: var(--text-mid);
+  font-family: var(--font-mono); font-size:13px; min-width:42px; padding:8px 10px; cursor:pointer;
+}
+.seg button + button{ border-left:1px solid var(--hairline-lite); }
+.seg button.on{ background: var(--amber); color: var(--on-accent); font-weight:600; }
+
+/* andamento + grafici */
+.trend-head{ margin-bottom:12px; display:flex; flex-direction:column; gap:6px; }
+.trend-big{ display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.trend-big b{ font-family: var(--font-display); font-size:30px; line-height:1; }
+.trend-big span, .trend-sub{ font-size:12.5px; color: var(--text-mid); }
+.delta{ font-size:12.5px; line-height:1.4; color: var(--text-mid); }
+.delta.up{ color: var(--green); }
+.delta.down{ color: var(--red); }
+.chart-title{ font-family: var(--font-mono); font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color: var(--text-dim); margin: 14px 0 6px; }
+.chart-wrap{ position:relative; width:100%; }
+.chart-svg{ display:block; max-width:100%; overflow:visible; }
+.chart-svg .gl{ stroke: var(--hairline-lite); stroke-width:1; }
+.chart-svg .refl{ stroke: var(--text-dim); stroke-width:1.5; stroke-dasharray: 6 4; }
+.chart-svg .ax{ fill: var(--text-dim); font-family: var(--font-mono); font-size:10px; }
+.chart-svg .refx{ paint-order: stroke; stroke: var(--panel); stroke-width:3px; }
+.chart-svg .ln{ fill:none; stroke: var(--amber); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+.chart-svg .pt{ stroke: var(--panel); stroke-width:2; }
+.chart-svg .cross{ stroke: var(--text-dim); stroke-width:1; }
+.chart-svg .hl{ fill:none; stroke: var(--text-hi); stroke-width:1.5; pointer-events:none; }
+.chart-svg .hit{ touch-action: pan-y; cursor: crosshair; }
+.chart-tip{
+  position:absolute; z-index:5; pointer-events:none;
+  background: var(--panel-3); border:1px solid var(--hairline-lite); border-radius:8px;
+  padding: 7px 10px; font-size:12px; color: var(--text-mid); line-height:1.4; white-space:nowrap;
+  box-shadow: 0 8px 20px -8px rgba(0,0,0,.5);
+}
+.chart-tip[hidden]{ display:none; }
+.tip-strong{ color: var(--text-hi); font-weight:600; font-size:13px; }
+.chart-empty{ font-size:13px; color: var(--text-mid); line-height:1.5; padding: 6px 2px; }
+
+/* calendario */
+.cal-head{ display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:12px; }
+.cal-title{ font-family: var(--font-display); font-size:17px; text-transform:capitalize; }
+.cal-sub{ font-size:12px; color: var(--text-mid); margin-top:2px; }
+.cal-nav{ display:flex; gap:6px; }
+.cal-nav .icon-btn:disabled{ opacity:.35; cursor:default; }
+.cal-grid{ display:grid; grid-template-columns: repeat(7, 1fr); gap:5px; }
+.cal-dow{ font-family: var(--font-mono); font-size:10.5px; color: var(--text-dim); text-align:center; padding-bottom:3px; }
+.cal-day{
+  aspect-ratio: 1; min-width:0;
+  display:flex; align-items:center; justify-content:center;
+  border-radius: 10px; border:1px solid transparent; background: transparent;
+  font-family: var(--font-mono); font-size:13px; color: var(--text-mid);
+  cursor:pointer; padding:0;
+}
+.cal-day.empty{ visibility:hidden; }
+.cal-day.part{ background: var(--tint-accent-2); color: var(--text-hi); }
+.cal-day.on{ background: var(--amber); color: var(--on-accent); font-weight:600; }
+.cal-day.today{ border-color: var(--text-mid); }
+.cal-day.sel{ outline: 2px solid var(--text-hi); outline-offset: 1px; }
+.cal-day.future{ opacity:.3; cursor:default; }
+.cal-detail{ margin-top:12px; font-size:13px; color: var(--text-hi); line-height:1.5; min-height:20px; }
+.cal-legend{ display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; font-size:11.5px; color: var(--text-dim); }
+.cal-legend span{ display:inline-flex; align-items:center; gap:6px; }
+.cal-legend .lg{ width:12px; height:12px; border-radius:4px; display:inline-block; }
+.cal-legend .lg.on{ background: var(--amber); }
+.cal-legend .lg.part{ background: var(--tint-accent-2); border:1px solid var(--hairline-lite); }
+
+/* simulazioni d'esame */
+.exam-list{ margin-top:10px; display:flex; flex-direction:column; }
+.exam-row{ display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--hairline); font-size:13px; }
+.exam-date{ width:62px; color: var(--text-mid); font-family: var(--font-mono); font-size:12px; }
+.exam-score{ flex:1; font-family: var(--font-mono); }
+.exam-badge{ font-size:11px; font-weight:600; padding:3px 9px; border-radius:6px; }
+.exam-badge.pass{ background: var(--green-dim); color: var(--green); border:1px solid var(--green); }
+.exam-badge.fail{ background: var(--red-dim); color: var(--red); border:1px solid var(--red); }
+
+/* materie */
+.mat-row{ display:grid; grid-template-columns: 1fr auto; grid-template-areas: "name val" "bar bar" "n n"; column-gap:10px; padding:10px 0; border-top:1px solid var(--hairline); }
+.mat-row:first-child{ border-top:none; padding-top:0; }
+.mat-name{ grid-area:name; font-size:13px; color: var(--text-hi); line-height:1.35; }
+.mat-val{ grid-area:val; font-family: var(--font-mono); font-size:13px; font-weight:600; }
+.mat-bar{ grid-area:bar; display:block; height:6px; border-radius:3px; background: var(--hairline-lite); overflow:hidden; margin-top:7px; }
+.mat-bar i{ display:block; height:100%; background: var(--amber); border-radius:3px; }
+.mat-n{ grid-area:n; font-size:11px; color: var(--text-dim); margin-top:4px; }
+
+/* copia dei dati */
+.backup-text{ margin:0 0 14px; font-size:13px; color: var(--text-mid); line-height:1.55; }
+.backup-btns{ display:flex; gap:10px; flex-wrap:wrap; }
+.backup-btns .btn{ flex:1 1 90px; }
+.stats-msg{ margin-top:12px; font-size:13px; color: var(--text-hi); line-height:1.5; min-height:18px; }
+
+body.device-mobile .stat-tiles{ gap:8px; }
+body.device-mobile .tile{ padding:12px 10px; }
+body.device-mobile .tile b{ font-size:25px; }
