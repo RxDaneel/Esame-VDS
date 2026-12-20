@@ -106,7 +106,8 @@ body{
   cursor:pointer;
   transition: all .15s ease;
 }
-.icon-btn:hover{ color: var(--amber); border-color: var(--amber-dim); background: var(--panel-3); }
+/* Gli effetti "hover" valgono solo con il mouse: su touch (iPhone) restavano attivi dopo il tocco e una risposta risultava di un grigio diverso dalle altre */
+@media (hover: hover){ .icon-btn:hover{ color: var(--amber); border-color: var(--amber-dim); background: var(--panel-3); } }
 .icon-btn:active{ transform: scale(0.94); }
 .icon-btn[hidden]{ display:none; }
 
@@ -161,14 +162,14 @@ p.screen-sub{
   transition: all .15s ease;
   display:inline-flex; align-items:center; justify-content:center; gap:8px;
 }
-.btn:hover{ background: var(--panel-3); border-color: var(--amber-dim); }
+@media (hover: hover){ .btn:hover{ background: var(--panel-3); border-color: var(--amber-dim); } }
 .btn:active{ transform: scale(0.98); }
 .btn-primary{
   background: var(--amber);
   color: var(--on-accent);
   border-color: transparent;
 }
-.btn-primary:hover{ filter:brightness(1.08); }
+@media (hover: hover){ .btn-primary:hover{ filter:brightness(1.08); } }
 .btn-ghost{ background:transparent; border-color: var(--hairline); color:var(--text-mid); }
 .btn-block{ width:100%; }
 .btn:disabled{ opacity:.4; cursor:not-allowed; }
@@ -193,7 +194,7 @@ p.screen-sub{
   display:flex; flex-direction:column;
   transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
-.spec-card:hover{ transform: translateY(-3px); border-color: var(--amber-dim); box-shadow: var(--shadow-1); }
+@media (hover: hover){ .spec-card:hover{ transform: translateY(-3px); border-color: var(--amber-dim); box-shadow: var(--shadow-1); } }
 .spec-card:active{ transform: translateY(0px) scale(0.99); }
 .spec-img{
   flex:1;
@@ -241,7 +242,7 @@ p.screen-sub{
   transition: all .18s ease;
   display:flex; flex-direction:column; gap:10px;
 }
-.mode-card:hover{ border-color: var(--amber-dim); background: var(--panel-2); transform: translateY(-2px); }
+@media (hover: hover){ .mode-card:hover{ border-color: var(--amber-dim); background: var(--panel-2); transform: translateY(-2px); } }
 .mode-icon{
   width:42px; height:42px; border-radius:10px;
   display:flex; align-items:center; justify-content:center;
@@ -263,7 +264,7 @@ p.screen-sub{
   cursor:pointer;
   transition: all .15s ease;
 }
-.subject-row:hover{ border-color: var(--amber-dim); background: var(--panel-2); }
+@media (hover: hover){ .subject-row:hover{ border-color: var(--amber-dim); background: var(--panel-2); } }
 .subject-row .num{
   font-family: var(--font-mono); color: var(--text-dim); font-size:12px; width:22px;
 }
@@ -286,7 +287,7 @@ p.screen-sub{
   margin-bottom: 14px;
   transition: all .15s ease;
 }
-.toggle-row:hover{ border-color: var(--amber-dim); }
+@media (hover: hover){ .toggle-row:hover{ border-color: var(--amber-dim); } }
 .toggle-row-text{ display:flex; flex-direction:column; gap:2px; text-align:left; }
 .toggle-row-title{ font-size:14px; font-weight:600; }
 .toggle-row-desc{ font-size:12px; color: var(--text-mid); }
@@ -383,7 +384,7 @@ p.screen-sub{
   font-size: 14.5px;
   line-height:1.45;
 }
-.option:hover{ border-color: var(--amber-dim); background: var(--panel-3); }
+@media (hover: hover){ .option:hover{ border-color: var(--amber-dim); background: var(--panel-3); } }
 .option .letter{
   font-family: var(--font-mono);
   width:24px; height:24px; border-radius:7px;
@@ -737,7 +738,7 @@ body.device-web .result-top{ align-items:center; }
   font-family: var(--font-body);
   transition: border-color .15s ease, background .15s ease;
 }
-.streak-card:hover{ border-color: var(--amber-dim); background: var(--panel-2); }
+@media (hover: hover){ .streak-card:hover{ border-color: var(--amber-dim); background: var(--panel-2); } }
 .streak-card:active{ transform: scale(0.99); }
 .streak-flame{
   width:42px; height:42px; flex-shrink:0;
