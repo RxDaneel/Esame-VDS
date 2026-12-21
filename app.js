@@ -6,8 +6,8 @@
 const MATERIA_ORDER = ["1","2","3","4","5","6","7","8","9"];
 
 // Versione dell'app. BUILD va aggiornato ad ogni pubblicazione, insieme a version.json
-const APP_VERSION = '2.6';
-const BUILD = '20261220170803';
+const APP_VERSION = '2.7';
+const BUILD = '20261221200144';
 function buildLabel(b){
   return b.slice(6,8) + '/' + b.slice(4,6) + '/' + b.slice(0,4) + ' ' + b.slice(8,10) + ':' + b.slice(10,12);
 }
@@ -23,6 +23,8 @@ const state = {
   index: 0,
   verified: false,
   isReview: false,       // true = sessione di ripasso dei soli errori
+  examStart: null,       // simulazione d'esame: istante di inizio (ms)
+  examEnd: null,         // ... e di verifica (ms); null = in corso
 };
 
 const $main = document.getElementById('main');
@@ -83,6 +85,49 @@ document.querySelectorAll('.theme-opt').forEach(b=>{
 });
 document.getElementById('appVersion').textContent = 'v' + APP_VERSION + ' · ' + buildLabel(BUILD);
 applyTheme(getTheme());
+
+/* ---------------- PALLINI NEUTRI ----------------
+   Opzione: i pallini restano ma sono tutti grigi, senza dire se la risposta è giusta o sbagliata.
+   Il colore lo decide il CSS (body.dots-neutral), quindi vale subito, anche a quiz in corso. */
+function getDotsNeutral(){
+  try{ return localStorage.getItem('vds_dots_neutral') === '1'; }catch(e){ return false; }
+}
+function applyDotsNeutral(on){
+  document.body.classList.toggle('dots-neutral', on);
+  const t = document.getElementById('toggleDots');
+  if(!t) return;
+  t.setAttribute('aria-pressed', on ? 'true' : 'false');
+  t.querySelector('.toggle-switch').classList.toggle('on', on);
+}
+document.getElementById('toggleDots').addEventListener('click', ()=>{
+  const on = !getDotsNeutral();
+  try{ localStorage.setItem('vds_dots_neutral', on ? '1' : '0'); }catch(e){}
+  applyDotsNeutral(on);
+});
+applyDotsNeutral(getDotsNeutral());
+
+/* ---------------- TIMER DELLA SIMULAZIONE ----------------
+   Cronometro che parte con l'esame e si ferma alla verifica. Si calcola dall'orologio (non
+   conta i "tick"), così resta giusto anche se l'iPhone si blocca o l'app va in background. */
+let timerHandle = null;
+function examElapsedSecs(){
+  if(!state.examStart) return 0;
+  return Math.max(0, Math.floor(((state.examEnd || Date.now()) - state.examStart) / 1000));
+}
+function isExamRun(){ return state.mode === 'esame' && !state.isReview; }
+function syncExamTimer(){
+  clearInterval(timerHandle); timerHandle = null;
+  const box = document.getElementById('examTimer'), txt = document.getElementById('examTimerTxt');
+  const show = state.screen === 'quiz' && isExamRun() && !!state.examStart && !state.examEnd;
+  box.hidden = !show;
+  if(!show) return;
+  const tick = ()=>{ txt.textContent = Stats.fmtDur(examElapsedSecs()); };
+  tick();
+  timerHandle = setInterval(tick, 500);
+}
+document.addEventListener('visibilitychange', ()=>{
+  if(!document.hidden && timerHandle){ document.getElementById('examTimerTxt').textContent = Stats.fmtDur(examElapsedSecs()); }
+});
 
 /* ---------------- AGGIORNAMENTO AUTOMATICO ----------------
    GitHub Pages e Safari tengono in memoria la versione vecchia per qualche minuto:
@@ -145,6 +190,7 @@ function render(){
   };
   document.body.classList.toggle('on-quiz', state.screen === 'quiz');
   (map[state.screen] || renderSpecialtyScreen)();
+  syncExamTimer();
   window.scrollTo(0,0);
 }
 
@@ -295,6 +341,8 @@ function startEsame(){
   state.index = 0;
   state.verified = false;
   state.isReview = false;
+  state.examStart = Date.now();
+  state.examEnd = null;
   state.screen = 'quiz';
   render();
 }
@@ -528,7 +576,7 @@ function renderQuizScreen(){
     const ans = state.answers[i];
     let cls = 'dot';
     if(i===state.index) cls += ' current';
-    if(ans !== null) cls += (ans === qq.esatta ? ' correct' : ' wrong');
+    if(ans !== null) cls += ' answered' + (ans === qq.esatta ? ' correct' : ' wrong');
     const d = document.createElement('button');
     d.className = cls;
     d.title = 'Domanda ' + (i+1);
@@ -545,11 +593,12 @@ function renderQuizScreen(){
   el.querySelector('#btnPrev').addEventListener('click', ()=>{ state.index--; render(); });
   el.querySelector('#btnNext').addEventListener('click', ()=>{ state.index++; render(); });
   el.querySelector('#btnVerify').addEventListener('click', ()=>{
-    if(state.mode === 'esame' && !state.isReview){
+    if(isExamRun()){
       const t = tally();
       // la serie giornaliera conta solo con una simulazione completa: avviso se restano domande senza risposta
       if(t.bianche > 0 && !confirm('Hai lasciato ' + t.bianche + (t.bianche === 1 ? ' domanda' : ' domande') + ' senza risposta: la simulazione non conterà per la serie. Verificare lo stesso?')) return;
-      if(t.esatte + t.errate > 0) Stats.recordExam(state.specialtyKey, t.total, t.esatte, t.esatte >= t.total - Math.floor(t.total/10), t.bianche);
+      state.examEnd = Date.now();   // il cronometro si ferma qui
+      if(t.esatte + t.errate > 0) Stats.recordExam(state.specialtyKey, t.total, t.esatte, t.esatte >= t.total - Math.floor(t.total/10), t.bianche, examElapsedSecs());
     }
     state.verified = true;
     state.screen = 'results';
@@ -602,19 +651,23 @@ function renderResultsScreen(){
           <div class="stat esatte"><b>${esatte}</b><span>Esatte</span></div>
           <div class="stat errate"><b>${errate}</b><span>Errate</span></div>
           <div class="stat bianche"><b>${bianche}</b><span>Non risposte</span></div>
+          ${showIdoneo && state.examStart ? `<div class="stat tempo"><b>${Stats.fmtDur(examElapsedSecs())}</b><span>Tempo</span></div>` : ''}
           <div class="stat stelle"><b id="starCount">0</b><span>Con stella</span></div>
         </div>
       </div>
     </div>
 
-    <div id="streakSlot"></div>
+    <div class="review-cta">
+      <button class="btn btn-primary" id="btnReviewWrong" hidden></button>
+      <p class="review-hint" id="reviewHint" hidden>Il ripasso comprende gli errori e le domande con stella, anche se giuste.</p>
+    </div>
 
     <div class="quiz-nav" style="margin-bottom:8px;">
       <button class="btn btn-ghost" id="btnRetry">↻ Riprova</button>
-      <button class="btn btn-primary" id="btnReviewWrong" hidden></button>
       <button class="btn btn-ghost" id="btnMenu">${state.mode==='stelle' ? 'Torna alle stelle' : 'Torna al menu'}</button>
     </div>
-    <p class="review-hint" id="reviewHint" hidden>Il ripasso comprende gli errori e le domande con stella, anche se giuste.</p>
+
+    <div id="streakSlot" class="result-streak"></div>
 
     <div class="section-label">Revisione domande</div>
     <div id="reviewList"></div>

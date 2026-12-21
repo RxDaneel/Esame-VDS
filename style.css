@@ -893,3 +893,31 @@ body.device-mobile .star-btn.sm{ width:32px; height:32px; }
 .stars-screen .section-label{ margin-top: 22px; }
 
 body.device-web .mode-card-wide{ grid-column: 1 / -1; }
+
+/* ================================================================
+   TIMER DELLA SIMULAZIONE, PALLINI NEUTRI, RIPASSO IN ALTO
+   ================================================================ */
+.exam-timer{
+  display:inline-flex; align-items:center; gap:6px;
+  padding: 6px 12px; border-radius: 20px;
+  border: 1px solid var(--hairline); background: var(--panel-2);
+  color: var(--text-hi);
+  font-family: var(--font-mono); font-size: 14px; font-weight: 600; letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+}
+.exam-timer svg{ color: var(--amber); flex-shrink:0; }
+.exam-timer[hidden]{ display:none; }
+body.device-mobile .exam-timer{ font-size: 13px; padding: 5px 10px; }
+
+/* pallini neutri: giuste e sbagliate non si distinguono; le risposte date sono un grigio più chiaro delle domande ancora da fare */
+body.dots-neutral .dot.answered{ background: var(--text-dim); }
+
+.stat.tempo b{ font-variant-numeric: tabular-nums; }
+
+/* pulsante di ripasso sotto il punteggio, prima di Riprova / Torna al menu */
+.review-cta{ margin: 0 0 4px; }
+.review-cta .btn{ width:100%; }
+.review-cta .btn[hidden]{ display:none; }
+.review-cta .review-hint{ margin: 8px 2px 0; }
+.result-streak{ margin-top: 14px; }
+.result-streak .streak-note{ margin: 0 0 8px; }

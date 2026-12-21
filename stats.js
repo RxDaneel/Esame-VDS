@@ -96,7 +96,7 @@ const Stats = (function(){
 
   /* ---- archivio ----
      days : { 'AAAA-MM-GG': { a, ok, ra, rok } }   a/ok = risposte/esatte (quiz normali), ra/rok = ripasso errori
-     exams: [ { t, d, sp, n, ok, pass, full } ]     una per ogni simulazione d'esame verificata (full = tutte le domande con risposta)
+     exams: [ { t, d, sp, n, ok, pass, full, sec? } ]     una per ogni simulazione d'esame verificata (full = tutte le domande con risposta)
      mat  : { '1'..'9': { a, ok } }                 risposte per materia (quiz normali)           */
   function empty(){ return { v: 1, days: {}, exams: [], mat: {} }; }
   const nn = v => (Number.isFinite(+v) && +v > 0) ? Math.floor(+v) : 0;
@@ -118,7 +118,10 @@ const Stats = (function(){
         if(!t || !n) return;
         const d = /^\d{4}-\d{2}-\d{2}$/.test(e.d) ? e.d : dayKey(new Date(t));
         // full = simulazione completa (tutte le domande con risposta); i dati vecchi senza il campo valgono come complete
-        r.exams.push({ t, d, sp: String(e.sp || '').slice(0, 40), n, ok: Math.min(nn(e.ok), n), pass: !!e.pass, full: e.full === undefined ? true : !!e.full });
+        const rec = { t, d, sp: String(e.sp || '').slice(0, 40), n, ok: Math.min(nn(e.ok), n), pass: !!e.pass, full: e.full === undefined ? true : !!e.full };
+        const sec = Math.min(nn(e.sec), 86400);
+        if(sec) rec.sec = sec;
+        r.exams.push(rec);
       });
       r.exams.sort((x, y) => x.t - y.t);
       r.exams = r.exams.slice(-500);
@@ -161,9 +164,12 @@ const Stats = (function(){
     }
     save();
   }
-  function recordExam(sp, n, ok, pass, blanks){
+  // secs = durata della simulazione in secondi (facoltativa)
+  function recordExam(sp, n, ok, pass, blanks, secs){
     const s = load();
-    s.exams.push({ t: Date.now(), d: dayKey(), sp: String(sp || ''), n, ok, pass: !!pass, full: !blanks });
+    const rec = { t: Date.now(), d: dayKey(), sp: String(sp || ''), n, ok, pass: !!pass, full: !blanks };
+    if(secs > 0) rec.sec = Math.min(Math.round(secs), 86400);
+    s.exams.push(rec);
     s.exams = s.exams.slice(-500);
     save();
   }
@@ -253,7 +259,15 @@ const Stats = (function(){
   }
   function reset(){ cache = empty(); save(); }
 
-  return { dayKey, dayNum, keyFromNum, keyToDate, load, record, recordExam, examsOn, todayExams, hasData,
+  // 83 -> "01:23", 3725 -> "1:02:05"
+  function fmtDur(secs){
+    secs = Math.max(0, Math.floor(secs || 0));
+    const h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), x = secs % 60;
+    const mm = String(m).padStart(2, '0'), ss = String(x).padStart(2, '0');
+    return h ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+  }
+
+  return { dayKey, dayNum, keyFromNum, keyToDate, load, record, recordExam, fmtDur, examsOn, todayExams, hasData,
            streaks, trend, rolling, exportObject, importMerge, reset, total };
 })();
 
@@ -600,7 +614,7 @@ const StatsUI = (function(){
     const best = exams.length ? Math.max(...exams.map(e => Math.round(e.ok / e.n * 100))) : 0;
     const examList = exams.slice(-5).reverse().map(e => {
       const v = Math.round(e.ok / e.n * 100);
-      return `<div class="exam-row"><span class="exam-date">${fmtDay(e.d, { day: 'numeric', month: 'short' })}</span><span class="exam-score">${e.ok}/${e.n} · ${v}%</span><span class="exam-badge ${e.pass ? 'pass' : 'fail'}">${e.pass ? 'Idoneo' : 'Non idoneo'}</span></div>`;
+      return `<div class="exam-row"><span class="exam-date">${fmtDay(e.d, { day: 'numeric', month: 'short' })}</span><span class="exam-score">${e.ok}/${e.n} · ${v}%${e.sec ? ' · ' + Stats.fmtDur(e.sec) : ''}</span><span class="exam-badge ${e.pass ? 'pass' : 'fail'}">${e.pass ? 'Idoneo' : 'Non idoneo'}</span></div>`;
     }).join('');
 
     const el = document.createElement('div');
