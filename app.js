@@ -6,8 +6,8 @@
 const MATERIA_ORDER = ["1","2","3","4","5","6","7","8","9"];
 
 // Versione dell'app. BUILD va aggiornato ad ogni pubblicazione, insieme a version.json
-const APP_VERSION = '2.8';
-const BUILD = '20261221201822';
+const APP_VERSION = '2.9';
+const BUILD = '20261221202916';
 function buildLabel(b){
   return b.slice(6,8) + '/' + b.slice(4,6) + '/' + b.slice(0,4) + ' ' + b.slice(8,10) + ':' + b.slice(10,12);
 }
@@ -288,7 +288,6 @@ function renderSubjectPickScreen(){
   const el = document.createElement('div');
   el.className = 'screen';
   el.innerHTML = `
-    <div class="eyebrow">Passo 3</div>
     <h1 class="screen-title">Scegli la materia</h1>
     <p class="screen-sub">Verranno proposte tutte le domande disponibili per la materia selezionata.</p>
     <button class="toggle-row" id="toggleRandom" aria-pressed="${state.randomOrder}">
