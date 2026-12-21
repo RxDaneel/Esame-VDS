@@ -6,8 +6,8 @@
 const MATERIA_ORDER = ["1","2","3","4","5","6","7","8","9"];
 
 // Versione dell'app. BUILD va aggiornato ad ogni pubblicazione, insieme a version.json
-const APP_VERSION = '2.7';
-const BUILD = '20261221200144';
+const APP_VERSION = '2.8';
+const BUILD = '20261221201822';
 function buildLabel(b){
   return b.slice(6,8) + '/' + b.slice(4,6) + '/' + b.slice(0,4) + ' ' + b.slice(8,10) + ':' + b.slice(10,12);
 }
@@ -205,7 +205,6 @@ function renderSpecialtyScreen(){
   const el = document.createElement('div');
   el.className = 'screen';
   el.innerHTML = `
-    <div class="eyebrow">Passo 1</div>
     <h1 class="screen-title">Scegli la specialità</h1>
     <p class="screen-sub">La banca dati e le quote d'esame corrispondono all'apparecchio VDS scelto, come nel questionario ufficiale.</p>
     <div class="spec-grid" id="specGrid"></div>
@@ -243,7 +242,6 @@ function renderMenuScreen(){
   const el = document.createElement('div');
   el.className = 'screen';
   el.innerHTML = `
-    <div class="eyebrow">Passo 2</div>
     <h1 class="screen-title">${sp.nome}</h1>
     <p class="screen-sub">Scegli come vuoi allenarti.</p>
     <div class="mode-grid">
