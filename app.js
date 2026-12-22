@@ -6,8 +6,8 @@
 const MATERIA_ORDER = ["1","2","3","4","5","6","7","8","9"];
 
 // Versione dell'app. BUILD va aggiornato ad ogni pubblicazione, insieme a version.json
-const APP_VERSION = '2.9';
-const BUILD = '20261221202916';
+const APP_VERSION = '3.0';
+const BUILD = '20261222084639';
 function buildLabel(b){
   return b.slice(6,8) + '/' + b.slice(4,6) + '/' + b.slice(0,4) + ' ' + b.slice(8,10) + ':' + b.slice(10,12);
 }
@@ -174,6 +174,47 @@ function sample(arr, n){
 }
 function pct(part, total){ return total ? Math.round((part/total)*100) : 0; }
 
+/* ---------------- ORDINE DELLE RISPOSTE ----------------
+   Le risposte A-D vanno in ordine casuale ogni volta che una domanda entra in una nuova sessione
+   (esame, materia, ripasso, stelle): l'ordine resta fisso finché la sessione è aperta, così le
+   risposte date non si spostano. L'indice della risposta esatta viene ricalcolato di conseguenza.
+
+   Alcune domande hanno opzioni che rimandano alle altre e perderebbero senso se spostate:
+   - tipo A: "le risposte a e b sono corrette", "entrambe le risposte...": domanda lasciata com'è;
+   - tipo B: "nessuna delle precedenti", "tutte le risposte sopra elencate": le altre opzioni si
+     mescolano e queste restano in fondo, dopo le opzioni a cui si riferiscono. */
+const OPT_REF_A = [
+  /(^|[\s(•\-–,;:])[A-Da-d]\s*\)/,                                                // "A)" "b)"
+  /\b(risposte?|voci|opzioni|punti|alternative|affermazioni|frasi|lettere)\s+(n\.?\s*)?[A-Da-d1-4]\b(?!['’a-zàèéìòù])/i, // "risposte a e b"
+  /\b[A-D]\s*(e|ed|o|,|\+|&|\/|con)\s*[A-D]\b/,                                    // "A e B"
+  /\b(sia|la|le)\s+[a-d]\s+(che|e)\s+(la\s+)?[a-d]\b/i,
+  /\b(entramb[ei]|ambedue|ambo)\s+(le\s+|i\s+|gli\s+|queste\s+|quelle\s+)?(risposte|affermazioni|voci|opzioni|alternative|frasi|precedent\w*|suddett\w*|indicat\w*|elencat\w*|citat\w*|condizioni|cause|fattori|soluzioni|proposte)/i,
+  /\b(prime|ultime)\s+(due|tre)\b/i,
+];
+const OPT_REF_B = [
+  /\b(precedent[ei]|suddett[aeio]|summenzionat[aeio]|di cui sopra|qui sopra|appena\s+dett[aeio])\b/i,
+  /\bsopra\s*(elencat|indicat|citat|riportat|menzionat|dett|descritt|esposti|esposte|scritt)\w*/i,
+  /\b(elencat|indicat|citat|riportat|menzionat|descritt)\w*\s+sopra\b/i,
+  /\brisposta\b|\brisposte\b/i,
+  /\b(tutt[aei]|nessun[ao]?)\s+(di|delle|degli|dei|tra|fra)\s+(quest[eoi]|quell[eoi]|ess[eoi]|altr[eoi]|tre|due|quattro)\b/i,
+  /\b(tutt[aei]|nessun[ao]?)\s+(le|i|gli)\s+(affermazioni|opzioni|alternative|voci|frasi|condizioni)\b/i,
+  /^\s*(tutte|tutti|nessuna|nessuno|nessun[ao]?|tutto|entrambe|entrambi)(\s+e\s+(tre|due|quattro))?\s*[.;:]?\s*$/i,
+];
+// "l'aereo precedente", "nelle tre ore precedenti": "precedente" qui non rimanda alle opzioni
+const OPT_REF_SKIP = /\b(ore|ora|aere[oi]|aeromobil\w*|velivol\w*|volo|voli|giorn[oi]|ann[oi]|minut[oi]|second[oi])\s+precedent[ei]/gi;
+const optIsRefA = o => OPT_REF_A.some(r => r.test(o));
+const optIsRefB = o => { const t = o.replace(OPT_REF_SKIP, ''); return OPT_REF_B.some(r => r.test(t)); };
+
+// copia della domanda con le opzioni mescolate (la risposta esatta segue il suo testo)
+function mixOptions(q){
+  const n = q.opzioni.length;
+  if(n < 2 || q.opzioni.some(optIsRefA)) return q;
+  const movable = [], pinned = [];
+  q.opzioni.forEach((o, i)=> (optIsRefB(o) ? pinned : movable).push(i));
+  const order = shuffle(movable).concat(pinned);
+  return {...q, opzioni: order.map(i => q.opzioni[i]), esatta: order.indexOf(q.esatta)};
+}
+
 /* ---------------- ROUTER / RENDER ---------------- */
 
 function render(){
@@ -329,7 +370,7 @@ function startEsame(){
     const materia = sp.materie[k];
     const quota = sp.quote_esame[i];
     const picked = sample(materia.domande, quota);
-    picked.forEach(d=> qs.push({materiaKey:k, materiaNome: materia.nome, ...d, qid: Stars.id(d)}));
+    picked.forEach(d=> qs.push(mixOptions({materiaKey:k, materiaNome: materia.nome, ...d, qid: Stars.id(d)})));
   });
   state.mode = 'esame';
   state.materiaKey = null;
@@ -349,7 +390,7 @@ function startMateria(k){
   const materia = sp.materie[k];
   let ordered = materia.domande;
   if(state.randomOrder) ordered = shuffle(ordered);
-  const qs = ordered.map(d=> ({materiaKey:k, materiaNome: materia.nome, ...d, qid: Stars.id(d)}));
+  const qs = ordered.map(d=> mixOptions({materiaKey:k, materiaNome: materia.nome, ...d, qid: Stars.id(d)}));
   state.mode = 'materia';
   state.materiaKey = k;
   state.questions = qs;
@@ -367,7 +408,8 @@ function reviewTargets(){
 }
 
 function startReviewWrong(){
-  const wrongQs = reviewTargets();
+  // nel ripasso le risposte si rimescolano di nuovo
+  const wrongQs = reviewTargets().map(mixOptions);
   if(wrongQs.length === 0) return;
   state.questions = wrongQs;
   state.answers = new Array(wrongQs.length).fill(null);
@@ -379,7 +421,7 @@ function startReviewWrong(){
 }
 
 function startStarred(){
-  let qs = Stars.entries().map(e=> ({materiaKey: e.materiaKey, materiaNome: e.materiaNome, ...e.q, qid: e.id}));
+  let qs = Stars.entries().map(e=> mixOptions({materiaKey: e.materiaKey, materiaNome: e.materiaNome, ...e.q, qid: e.id}));
   if(qs.length === 0) return;
   if(state.randomOrder) qs = shuffle(qs);
   state.mode = 'stelle';
